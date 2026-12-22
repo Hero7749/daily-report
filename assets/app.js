@@ -21,7 +21,7 @@
       var a = t.match(ARROW);
       if (a) dir = /[▲△]/.test(a[1]) ? 1 : -1;
     }
-    if (!dir) return;
+    if (!dir || !/[1-9]/.test((t.match(/\d[\d,.]*/) || [''])[0])) return; // 0 不標漲跌色
 
     td.classList.add(dir > 0 ? 'pos' : 'neg');
     var p = t.match(PCT);
@@ -513,12 +513,14 @@
     }
     render();
     var raf = 0, lastW = fig.clientWidth;
-    window.addEventListener('resize', function () {
-      if (fig.clientWidth === lastW) return;
+    function onResize() {
+      if (!fig.clientWidth || fig.clientWidth === lastW) return;
       lastW = fig.clientWidth;
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(function () { charts.forEach(draw); if (cur != null) charts.forEach(function (c) { setHover(c, cur); }); });
-    });
+    }
+    if (window.ResizeObserver) new ResizeObserver(onResize).observe(fig);
+    else window.addEventListener('resize', onResize);
 
     var url = histUrl();
     if (url && window.fetch) {
@@ -566,18 +568,196 @@
       });
     });
 
-    // 欄位 4 個以上的表格，在手機上改成卡片（趨勢圖的數據表維持表格，可橫向捲動）
-    if (heads.length >= 4 && !table.closest('.trend-data')) {
+    alignColumns(table, heads);
+    if (table.closest('.trend-data')) return; // 趨勢圖的數據表維持表格，可橫向捲動
+    wrap.setAttribute('data-cols', heads.length);
+
+    // 指標類表格（市場總覽、台股）→ 數字磚
+    if (/^(指標|項目)$/.test(heads[0]) && heads.length === 3 && /^漲跌/.test(heads[2])) {
+      table.classList.add('tiles');
+      if (table.querySelectorAll('tbody tr').length >= 10) table.classList.add('dense');
+      wrap.classList.add('tiles-wrap');
+      table.querySelectorAll('tbody tr').forEach(function (tr) {
+        splitNote(tr.children[0]);
+        if (tr.children[2] && /^[—\-]?$/.test(tr.children[2].textContent.trim())) tr.children[2].classList.add('nil');
+      });
+      return;
+    }
+    // 報價類表格（核心個股、雷達、ETF）→ 手機上一檔一列：代號、收盤、漲跌幅，說明放第二行
+    var iSym = heads.findIndex(function (h) { return /^(代號|ETF)$/.test(h); });
+    var iPct = heads.indexOf('漲跌幅');
+    if (iSym >= 0 && iPct >= 0 && heads.length <= 5) {
+      table.classList.add('quotes');
+      wrap.classList.add('cards');
+      table.querySelectorAll('tbody tr').forEach(function (tr) {
+        Array.prototype.forEach.call(tr.children, function (td, i) {
+          td.classList.add(i === iSym ? 'q-sym' : i === iPct ? 'q-pct' : heads[i] === '收盤' ? 'q-px' : 'q-note');
+          if (/^[—\-]?$/.test(td.textContent.trim())) td.classList.add('nil');
+        });
+      });
+      return;
+    }
+    // 個股觀察、大盤天氣 → 手機上前三欄併成一行標題，其餘逐列說明
+    if (/^(代號\|觀點\|參考價|市場\|大盤天氣\|分數)\|/.test(heads.join('|'))) table.classList.add('lead');
+    // 每格都很短的純數據表：手機維持精簡表格，電腦版半欄就放得下
+    else if (heads.length >= 4 && !table.querySelector('tbody td:not(.short)')) {
+      wrap.classList.add('compact');
+      return;
+    }
+    // 其他欄位 4 個以上的表格，在手機上改成卡片
+    if (heads.length >= 4) {
       table.classList.add('cardify');
       wrap.classList.add('cards');
     }
   });
 
+  // 數字欄的標題跟著靠右；代號靠左；內容都很短的欄位不斷行
+  function alignColumns(table, heads) {
+    var rows = Array.prototype.slice.call(table.querySelectorAll('tbody tr'));
+    table.querySelectorAll('thead th').forEach(function (th, i) {
+      var tds = rows.map(function (r) { return r.children[i]; }).filter(Boolean);
+      var filled = tds.filter(function (td) { return !/^[—\-]?$/.test(td.textContent.trim()); });
+      var nums = filled.filter(function (td) { return td.classList.contains('num'); });
+      var isNum = nums.length > filled.length / 2 && !/^(代號|ETF|標的|排名)$/.test(heads[i]);
+      th.classList.toggle('num', isNum);
+      tds.forEach(function (td) { if (!isNum) td.classList.remove('num'); else if (filled.indexOf(td) < 0) td.classList.add('num'); });
+      if (tds.length && tds.every(function (td) { return td.textContent.trim().length <= 11; })) {
+        tds.forEach(function (td) { td.classList.add('short'); });
+      }
+    });
+  }
+
+  // 「KOSPI（12/22 盤中）」→ 名稱＋小字註記
+  function splitNote(td) {
+    var m = td && !td.children.length && td.textContent.trim().match(/^(.+?)（(.+)）$/);
+    if (!m) return;
+    td.textContent = m[1];
+    td.appendChild(el('small', null, m[2]));
+  }
+
   // 標出「今日三重點」清單
   body.querySelectorAll('h2').forEach(function (h) {
-    if (/三重點|本週重點|最需要留意/.test(h.textContent)) {
+    if (/三重點|本週重點|本週總結|最需要留意/.test(h.textContent)) {
       var next = h.nextElementSibling;
       if (next && next.tagName === 'UL') next.classList.add('highlights');
     }
   });
+
+  // ── 版面：每個「##」包成一個區塊，電腦版排成兩欄、手機版維持單欄 ──────────
+  if (!body.classList.contains('report-body')) return;
+  var WIDE = window.matchMedia('(min-width: 1100px)');
+  var secs = [];
+
+  function buildSections() {
+    var cur = null;
+    Array.prototype.slice.call(body.childNodes).forEach(function (n) {
+      if (n.nodeName === 'H2') {
+        cur = el('section', 'sec');
+        cur.id = 's' + (secs.length + 1);
+        body.insertBefore(cur, n);
+        secs.push(cur);
+      }
+      if (cur) cur.appendChild(n);
+    });
+    secs.forEach(function (s) {
+      var title = s.querySelector('h2').textContent;
+      if (/來源\s*$/.test(title)) { foldSources(s); return; }
+      // 需要整排寬度的區塊：重點、週曆、市場總覽、欄位很多的表格
+      var many = Array.prototype.some.call(s.querySelectorAll('.table-wrap[data-cols]'), function (w) {
+        return +w.getAttribute('data-cols') >= 6 && !w.classList.contains('compact') && !w.closest('details');
+      });
+      if (many || s.querySelector('.highlights, .wcal') || /市場總覽/.test(title)) s.classList.add('full');
+      splitOpinion(s);
+    });
+  }
+
+  // 來源收進可展開的區塊（免責說明留在外面）
+  function foldSources(s) {
+    var det = el('details', 'sources'), sum = el('summary'), h = s.querySelector('h2');
+    s.insertBefore(det, h);
+    sum.appendChild(h);
+    det.appendChild(sum);
+    while (det.nextSibling && det.nextSibling.nodeName !== 'P') det.appendChild(det.nextSibling);
+    s.classList.add('full', 'src');
+  }
+
+  // 「操作觀點」：左邊大盤天氣、右邊個股觀察
+  function splitOpinion(s) {
+    var h3 = s.querySelector(':scope > h3');
+    if (!s.classList.contains('full') || !h3 || !/個股觀察/.test(h3.textContent)) return;
+    var h2 = s.querySelector('h2'), box = el('div', 'split'), a = el('div'), b = el('div');
+    while (h2.nextSibling && h2.nextSibling !== h3) a.appendChild(h2.nextSibling);
+    while (h2.nextSibling) b.appendChild(h2.nextSibling);
+    if (!a.children.length) { while (b.firstChild) s.appendChild(b.firstChild); return; }
+    box.appendChild(a);
+    box.appendChild(b);
+    s.appendChild(box);
+  }
+
+  // 相鄰的半寬區塊組成一排兩欄，每次放進目前較短的那一欄
+  function layout() {
+    secs.forEach(function (s) { body.appendChild(s); });
+    body.querySelectorAll('.band').forEach(function (b) { b.remove(); });
+    body.classList.toggle('wide', WIDE.matches);
+    if (!WIDE.matches) return;
+    for (var i = 0; i < secs.length;) {
+      var run = [];
+      while (i < secs.length && !secs[i].classList.contains('full')) run.push(secs[i++]);
+      if (run.length > 1) {
+        var band = el('div', 'band'), cols = [el('div', 'col'), el('div', 'col')];
+        band.appendChild(cols[0]);
+        band.appendChild(cols[1]);
+        body.insertBefore(band, run[0]);
+        run.forEach(function (s) {
+          cols[cols[1].offsetHeight < cols[0].offsetHeight ? 1 : 0].appendChild(s);
+        });
+      }
+      if (!run.length) i++;
+    }
+  }
+
+  // 區塊快速跳轉列
+  function buildToc() {
+    var links = secs.filter(function (s) { return !s.classList.contains('src'); });
+    if (links.length < 4) return;
+    var nav = el('nav', 'toc'), row = el('div', 'toc-row');
+    nav.setAttribute('aria-label', '本篇區塊');
+    links.forEach(function (s) {
+      var a = el('a', null, s.querySelector('h2').textContent.replace(/（.*$/, '').trim());
+      a.href = '#' + s.id;
+      row.appendChild(a);
+    });
+    nav.appendChild(row);
+    body.parentNode.insertBefore(nav, body);
+    var busy = false;
+    function spy() {
+      busy = false;
+      if (WIDE.matches) { row.querySelectorAll('.on').forEach(function (a) { a.classList.remove('on'); }); return; }
+      var k = 0;
+      links.forEach(function (s, i) { if (s.getBoundingClientRect().top < 140) k = i; });
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) k = links.length - 1;
+      Array.prototype.forEach.call(row.children, function (a, i) {
+        if (a.classList.contains('on') === (i === k)) return;
+        a.classList.toggle('on', i === k);
+        if (i === k) row.scrollLeft = a.offsetLeft - (row.clientWidth - a.offsetWidth) / 2;
+      });
+    }
+    window.addEventListener('scroll', function () { if (!busy) { busy = true; requestAnimationFrame(spy); } }, { passive: true });
+    spy();
+  }
+
+  buildSections();
+  layout();
+  buildToc();
+  if (WIDE.addEventListener) WIDE.addEventListener('change', layout);
+  else WIDE.addListener(layout);
+  // 手機版週曆是左右滑動：先停在今天
+  body.querySelectorAll('.wcal').forEach(function (c) {
+    var t = c.querySelector('.wc-day.today');
+    if (t && c.scrollWidth > c.clientWidth) c.scrollLeft = t.offsetLeft - c.offsetLeft;
+  });
+  if (/^#s\d+$/.test(location.hash)) {
+    var target = document.querySelector(location.hash);
+    if (target) target.scrollIntoView();
+  }
 })();
