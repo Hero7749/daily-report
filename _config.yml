@@ -23,3 +23,6 @@ defaults:
 
 exclude:
   - README.md
+
+# 網站配色：graphite（石墨灰）或 navy（深海藍）
+palette: graphite

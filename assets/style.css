@@ -15,6 +15,21 @@
   --down: #6cc29c;      /* 綠跌 */
   --sans: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
 }
+/* 備用配色：深海藍（在 _config.yml 設定 palette: navy） */
+:root[data-palette="navy"] {
+  --canvas: #121b2b;
+  --paper: #1a2538;
+  --wash: #223049;
+  --head: #1a2538;
+  --band: #24334d;
+  --ink: #dbe1ea;
+  --muted: #9dabc0;
+  --line: #2e3d56;
+  --accent: #a3bfe6;
+  --gold: #e6b450;
+  --up: #f08a80;
+  --down: #69c6a0;
+}
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
