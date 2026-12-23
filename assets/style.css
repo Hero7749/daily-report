@@ -82,6 +82,17 @@ td.pos { color: var(--up); }
 td.neg { color: var(--down); }
 td.big { font-weight: 700; }
 table.figures :is(th, td):not(:first-child) { text-align: right; }
+/* 公司 icon：有圖用圖，沒有就用代號前兩碼 */
+.logo { display: inline-flex; align-items: center; justify-content: center; position: relative; width: 22px; height: 22px; margin: -2px 8px -2px 0; border-radius: 5px; overflow: hidden; vertical-align: middle; flex: none; background: var(--band); color: var(--muted); font-size: .62rem; font-weight: 700; line-height: 1; }
+.logo::before { content: attr(data-t); }
+.logo.ok { background: #eceded; }
+.logo.ok::before { content: none; }
+.logo.on-dark { background: #3a3e45; }
+.logo img { display: block; width: 100%; height: 100%; padding: 2px; object-fit: contain; }
+.logo.full img { padding: 0; }
+.logo.blank { background: none; }
+.logo.glyph { background: none; }
+.logo.glyph svg { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 td.nil, td.miss { color: var(--muted); }
 td small { margin-left: 6px; color: var(--muted); font-size: .78rem; }
 .quotes td.q-sym, .lead td:first-child { font-weight: 700; }
@@ -111,7 +122,7 @@ table.board td:nth-child(3) { text-align: right; }
 .wc-today { margin-left: auto; padding: 0 9px; border-radius: 99px; background: var(--gold); color: #1d1a12; font-size: .75rem; font-weight: 700; }
 .wc-ses h4 { margin: 8px 0 2px; font-size: .78rem; font-weight: 500; color: var(--muted); }
 .report-body .wc-ses ul { list-style: none; margin: 0; padding: 0; }
-.report-body .wc-item { display: grid; grid-template-columns: 58px 1fr; margin: 0; padding: 3px 0; font-size: .87rem; line-height: 1.5; }
+.report-body .wc-item { display: grid; grid-template-columns: 54px 1fr; align-items: baseline; margin: 0; padding: 4px 0; font-size: .87rem; line-height: 1.5; }
 .wc-time { color: var(--muted); }
 .wc-time:empty { display: none; }
 .wc-time:empty + .wc-main { grid-column: 1 / -1; }
@@ -253,9 +264,15 @@ table.board td:nth-child(3) { text-align: right; }
   table.lead td:first-child { flex: 1; }
 
   .compact table { font-size: .82rem; }
+  .compact .logo { width: 16px; height: 16px; margin-right: 4px; border-radius: 4px; font-size: .5rem; }
+  .compact .logo img { padding: 1px; }
   .compact th, .compact td { padding: 6px 5px; }
   .compact td.short:first-child { white-space: normal; }
   .compact[data-cols="6"] table, .compact[data-cols="7"] table { font-size: .75rem; }
   .compact[data-cols="6"] th, .compact[data-cols="7"] th { font-size: .7rem; }
   .compact[data-cols="6"] :is(th, td), .compact[data-cols="7"] :is(th, td) { padding: 6px 3px; }
+}
+@media (max-width: 380px) {
+  .compact[data-cols="6"] table, .compact[data-cols="7"] table { font-size: .69rem; }
+  .compact[data-cols="6"] :is(th, td), .compact[data-cols="7"] :is(th, td) { padding: 6px 2px; }
 }

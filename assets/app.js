@@ -75,10 +75,103 @@
     return [{ icon: icon, ticker: '', name: clean, time: time, call: call, est: est, tw: tw }];
   }
 
+  // ── 公司 icon ──────────────────────────────────────────
+  // 圖庫沒有或過時的代號改用文字；公司名稱對應圖庫代號；高股息 ETF 用發行投信
+  var NO_LOGO = { OKLO: 1, SSPC: 1 };
+  var NAME_LOGO = { '台積電': 'TSM', '鴻海': '2317.TW', '聯發科': '2454.TW', '廣達': '2382.TW', '華邦電': '2344.TW', '南亞科': '2408.TW', '緯創': '3231.TW', '台達電': '2308.TW', '聯電': 'UMC', 'SK 海力士': 'SKHY', 'Anthropic': 'ANT' };
+  var ISSUER = { '00929': '復華', '00919': '群益', '00946': '群益', '00962': '台新' };
+  var BY_NAME = new RegExp('^\\s*(' + Object.keys(NAME_LOGO).join('|') + ')');
+  function logo(sym) {
+    var s = el('span', 'logo');
+    s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('data-t', ISSUER[sym] || sym.replace(/\..*$/, '').slice(0, 2));
+    if (NO_LOGO[sym] || /^00\d/.test(sym)) return s;
+    var img = new Image();
+    img.alt = '';
+    img.crossOrigin = 'anonymous';
+    img.onload = function () {
+      if (img.naturalWidth < 2) return;
+      var k = tone(img);
+      if (k) s.classList.add(k);
+      s.classList.add('ok');
+      s.appendChild(img);
+    };
+    img.src = 'https://financialmodelingprep.com/image-stock/' + encodeURIComponent(sym) + '.png';
+    return s;
+  }
+  // 自帶底色的 logo 填滿；去背的白色 logo（AMZN、NOK…）放淺底會看不見，改放深底
+  var tones = {};
+  function tone(img) {
+    if (img.src in tones) return tones[img.src];
+    var n = 32, c = document.createElement('canvas'), light = 0, solid = 0;
+    c.width = c.height = n;
+    try {
+      var x = c.getContext('2d');
+      x.drawImage(img, 0, 0, n, n);
+      var p = x.getImageData(0, 0, n, n).data;
+      for (var i = 0; i < p.length; i += 4) {
+        if (p[i + 3] < 100) continue;
+        solid++;
+        if (.2126 * p[i] + .7152 * p[i + 1] + .0722 * p[i + 2] > 205) light++;
+      }
+    } catch (e) { return ''; }
+    return (tones[img.src] = solid > n * n * .93 ? 'full' : light > solid * .7 ? 'on-dark' : '');
+  }
+  // 總經、休市等不是個股的事件：單色線條圖示
+  var GLYPH = {
+    macro: 'M3 8l7-4 7 4zM5 9v5M8.3 9v5M11.7 9v5M15 9v5M3 16h14',
+    day: 'M4 5h12v11H4zM4 8.5h12M7.5 3v3M12.5 3v3',
+    cash: 'M10 3.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM10 6.5v7M12 8.2c-.8-1-3.8-1-3.8.6 0 1.7 3.8.8 3.8 2.5 0 1.6-3.2 1.5-4 .4'
+  };
+  function glyph(kind) {
+    var s = el('span', 'logo glyph');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = '<svg viewBox="0 0 20 20"><path d="' + GLYPH[kind] + '"/></svg>';
+    return s;
+  }
+  // 表格裡每一檔股票前面放 icon
+  var STOCK_COL = /^(代號|公司|標的|核心個股|ETF$|台股／高股息|項目|事件|最強|最弱|最佳|最差|週[漲跌]幅前)/;
+  var SYMS = /^(\s*)((?:[A-Z][A-Z0-9.]{0,5}|00\d{3}[A-Z]?)(?:\s*[、；／\/]\s*(?:[A-Z][A-Z0-9.]{0,5}|00\d{3}[A-Z]?))*)(?=\s|$|（|\(|；)/;
+  var NOT_STOCK = /^(VIX|KOSPI|BTC|ETH|SOL|WTI|NQ|ES|YM|CPI|PPI|PCE|GDP|ADP|ISM|FOMC|LPR|EPS|AI|IC|SEC|FCC|ADR|ETF|PMI|JOLTS|SOX|HBM\d*|MSCI|FTSE|CES|GTC|OPEC|EIA|ECB|BOJ|FED|USDC|PC|US|UK|EU|Q\d|H\d|FY\d*|FQ\d)$/;
+  var stockTables = [];
+  function addLogos(table, heads) {
+    var rows = table.querySelectorAll('tbody tr');
+    heads.forEach(function (h, i) {
+      if (!STOCK_COL.test(h)) return;
+      var none = [], hit = 0;
+      rows.forEach(function (tr) {
+        var td = tr.children[i];
+        if (!td || !td.textContent.trim()) return;
+        var n = document.createTreeWalker(td, NodeFilter.SHOW_TEXT).nextNode();
+        while (n && !n.nodeValue.trim()) n = n.nextSibling;
+        if (!n || n.nodeType !== 3) return;
+        var tw = n.nodeValue.match(BY_NAME), m = n.nodeValue.match(SYMS), box = el('span', 'tk');
+        if (tw) box.appendChild(logo(NAME_LOGO[tw[1]]));
+        else if (m && !m[2].split(/\s*[、；／\/]\s*/).some(function (s) { return NOT_STOCK.test(s); })) {
+          m[2].split(/(\s*[、；／\/]\s*)/).forEach(function (s, k) {
+            if (k % 2 === 0) box.appendChild(logo(s));
+            box.appendChild(document.createTextNode(s));
+          });
+          n.nodeValue = n.nodeValue.slice(m[0].length);
+        } else { none.push(td); return; }
+        hit++;
+        n.parentNode.insertBefore(box, n);
+        box.appendChild(n);
+      });
+      if (hit >= none.length) none.forEach(function (td) { td.insertBefore(el('span', 'logo blank'), td.firstChild); });
+    });
+  }
+
   function renderItem(it) {
     var li = el('li', 'wc-item' + (it.est ? ' est' : ''));
     li.appendChild(el('span', 'wc-time', it.time || ''));
     var main = el('span', 'wc-main');
+    var held = !it.ticker && (/💰|⚖️/.test(it.icon) || /^00\d{3}/.test(it.name)) && (it.name || '').match(SYMS);
+    var twn = (it.name || '').match(BY_NAME);
+    if (it.ticker && !NOT_STOCK.test(it.ticker) && it.ticker !== 'SK') main.appendChild(logo(it.ticker));
+    else if (it.ticker === 'SK' || twn) main.appendChild(logo(twn ? NAME_LOGO[twn[1]] : 'SKHY'));
+    else if (held && !NOT_STOCK.test(held[2])) main.appendChild(logo(held[2]));
+    else main.appendChild(glyph(/💰/.test(it.icon) ? 'cash' : /休市|收盤|假期/.test(it.name) ? 'day' : 'macro'));
     if (it.ticker) {
       var a = el('a', 'wc-sym', it.ticker);
       a.href = 'https://finance.yahoo.com/quote/' + encodeURIComponent(it.ticker);
@@ -545,6 +638,7 @@
 
     alignColumns(table, heads);
     if (table.closest('.trend-data')) return; // 趨勢圖的數據表維持表格，可橫向捲動
+    stockTables.push([table, heads]);
     wrap.setAttribute('data-cols', heads.length);
 
     // 市場總覽 → 多欄行情清單
@@ -649,6 +743,7 @@
 
   // ── 版面：每個「##」包成一個區塊，電腦版排成兩欄、手機版維持單欄 ──────────
   plainText(body);
+  stockTables.forEach(function (x) { addLogos(x[0], x[1]); });
   if (!body.classList.contains('report-body')) { ready(); return; }
   var WIDE = window.matchMedia('(min-width: 1100px)');
   var secs = [];
