@@ -149,7 +149,8 @@ table.board td:nth-child(3) { text-align: right; }
 
 /* 趨勢圖 */
 .trend { margin: 0; position: relative; }
-.trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px 28px; }
+.trend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 36px; }
+.tr-chart:first-child { grid-column: 1 / -1; }   /* 加權指數獨佔一排 */
 .tr-chart { min-width: 0; padding-top: 8px; border-top: 1px solid var(--line); touch-action: pan-y; }
 .tr-head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 8px; }
 .tr-name { font-size: 14px; color: var(--muted); }
@@ -159,7 +160,7 @@ table.board td:nth-child(3) { text-align: right; }
 .tr-d .k { color: var(--muted); }
 .tr-d.pos { color: var(--up); }
 .tr-d.neg { color: var(--down); }
-.tr-svg { display: block; width: 100%; height: 120px; margin-top: 4px; overflow: visible; cursor: crosshair; }
+.tr-svg { display: block; width: 100%; height: 210px; margin-top: 4px; overflow: visible; cursor: crosshair; }
 .tr-grid { stroke: var(--line); }
 .tr-grid.zero { stroke: var(--muted); stroke-opacity: .6; }
 .tr-tick { fill: var(--muted); font: 400 12px var(--sans); }
@@ -234,6 +235,8 @@ table.board td:nth-child(3) { text-align: right; }
   .tight :is(th, td) { padding-left: 5px; padding-right: 5px; white-space: normal; }
   .tight td.num { white-space: nowrap; }
   .sources ul { columns: 2; column-gap: 48px; }
+  .report-body.wide > .sec:not(.full) > ul { columns: 2; column-gap: 48px; }
+  .report-body.wide > .sec:not(.full) > ul > li:first-child { margin-top: 0; }
   .sec li { break-inside: avoid; }
 }
 
@@ -252,7 +255,8 @@ table.board td:nth-child(3) { text-align: right; }
   .report-body > .sec { margin-top: 36px; }
   .wcal { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 74%; margin: -12px -18px 0; padding: 12px 18px; scroll-padding: 0 18px; scroll-snap-type: x proximity; }
   .wc-day { scroll-snap-align: start; }
-  .trend-grid { gap: 24px; }
+  .trend-grid { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .tr-svg { height: 180px; }
 
   /* 報價：一檔一列 */
   table.quotes, table.quotes tbody { display: block; }
@@ -308,6 +312,47 @@ table.board td:nth-child(3) { text-align: right; }
   .report-body summary { padding: 11px 0; }
   .post-list a { padding: 10px 0; }
 }
+
+/* 趨勢圖放大後的字級 */
+.tr-chart:first-child .tr-svg { height: 250px; }
+.tr-name { font-size: 15px; }
+.tr-last { font-size: 18px; }
+.tr-deltas { font-size: 13px; }
+.trend-note { margin: 18px 0 0 !important; color: var(--muted); }
+.report-body .trend-note { font-size: 13px; max-width: 60em; }
+
+/* 產業標籤：12 類各一色（不用紅、綠，避免和漲跌混淆） */
+.tag { display: inline-block; padding: 1px 8px; border-radius: 4px; background: var(--wash); color: var(--ink); font-size: 13px; line-height: 20px; white-space: nowrap; }
+.tag-chip { background: #234671; color: #cee3ff; }
+.tag-fab { background: #583725; color: #fcd9c8; }
+.tag-mem { background: #453c6f; color: #e0ddfe; }
+.tag-opt { background: #144d59; color: #c0eaf4; }
+.tag-cloud { background: #3f4720; color: #dee6c5; }
+.tag-big { background: #515963; color: #d9e2ef; }
+.tag-soft { background: #0b4a46; color: #c0ece7; }
+.tag-space { background: #612f48; color: #fad6e5; }
+.tag-power { background: #524417; color: #ece1c0; }
+.tag-quant { background: #57325d; color: #f0d8f3; }
+.tag-fin { background: #664118; color: #f7dcc3; }
+.tag-etf { background: #40403d; color: #e2e1de; }
+@media (max-width: 640px) { .q-note .tag { font-size: 12px; margin: 5px 2px 0 0; } .qd-links { gap: 0 14px; padding: 4px 14px; } .compact .tag { padding: 0 5px; font-size: 11px; white-space: normal; line-height: 16px; } }
+
+/* 週曆時段圖示 */
+.wc-ses h3::before { content: attr(data-icon); margin-right: 5px; }
+
+/* 點股票看走勢 */
+.sym { display: inline-block; padding: 6px 0; margin: -6px 0; color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; cursor: pointer; }
+.sym:hover { text-decoration-color: var(--gold); }
+.locked { overflow: hidden; }
+.quote-dlg { width: min(1040px, 94vw); max-width: none; max-height: 94dvh; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); overflow: hidden; }
+.quote-dlg::backdrop { background: rgba(0, 0, 0, .65); }
+.qd-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 18px; }
+.qd-head h2 { display: flex; align-items: center; margin: 0; font-size: 18px; }
+.qd-close { min-width: 60px; min-height: 44px; border: 0; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
+.qd-close:hover { color: var(--ink); }
+.quote-dlg iframe { display: block; width: 100%; height: min(600px, 68dvh); border: 0; background: var(--paper); }
+.qd-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; margin: 0; padding: 4px 18px; font-size: 14px; color: var(--muted); }
+.qd-links a { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* 切換檢視 */
 .site-header nav { display: flex; align-items: center; gap: 12px; }

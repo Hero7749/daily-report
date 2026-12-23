@@ -129,6 +129,89 @@
     s.innerHTML = '<svg viewBox="0 0 20 20"><path d="' + GLYPH[kind] + '"/></svg>';
     return s;
   }
+  // 產業標籤：同一類固定同色；舊報告的舊分類名稱也對應到現在的 12 類
+  var TAGS = [
+    [/ETF|基金/, 'etf'], [/量子/, 'quant'], [/太空/, 'space'], [/資安|軟體|SaaS|AI 平台/, 'soft'],
+    [/金融科技|加密/, 'fin'], [/記憶體|^儲存|／儲存/, 'mem'], [/能源|核能|AI 電力/, 'power'],
+    [/算力|Neocloud|伺服器|電力/, 'cloud'], [/光通訊|光學|光材料|網通|通訊設備/, 'opt'], [/代工|設備|測試/, 'fab'],
+    [/科技巨頭|雲端|終端|電動車|串流/, 'big'], [/晶片|IC|處理器|EDA|IP|類比/, 'chip']
+  ];
+  function addTags(table, heads) {
+    heads.forEach(function (h, i) {
+      if (h !== '產業') return;
+      table.querySelectorAll('tbody tr').forEach(function (tr) {
+        var td = tr.children[i], t = td && td.textContent.trim();
+        if (!t || /^[—\-]$/.test(t)) return;
+        var hit = TAGS.filter(function (x) { return x[0].test(t); })[0];
+        td.textContent = '';
+        td.appendChild(el('span', 'tag' + (hit ? ' tag-' + hit[1] : ''), t));
+      });
+    });
+  }
+
+  // 點股票：美股在頁面上開 K 線視窗；台股（TradingView 不開放嵌入）開新分頁到 Yahoo 股市
+  var TW_CODE = { 'TSM': '2330', 'UMC': '2303' };
+  function symLink(sym, text, tw) {
+    var code = tw ? TW_CODE[sym] || sym.replace('.TW', '') : /^00\d/.test(sym) ? sym : '';
+    var a = el('a', 'sym', text);
+    a.insertBefore(logo(sym), a.firstChild);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    if (code) { a.href = 'https://tw.stock.yahoo.com/quote/' + code + '.TW/technical-analysis'; a.title = '在 Yahoo 股市看走勢（開新分頁）'; return a; }
+    a.href = 'https://www.tradingview.com/symbols/' + encodeURIComponent(sym) + '/';
+    a.title = '看 ' + sym + ' 走勢圖';
+    a.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || !window.HTMLDialogElement) return;
+      e.preventDefault();
+      openChart(sym);
+    });
+    return a;
+  }
+  var dlg = null;
+  function openChart(sym) {
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.className = 'quote-dlg';
+      dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+      dlg.addEventListener('close', function () { dlg.textContent = ''; document.documentElement.classList.remove('locked'); });
+      document.body.appendChild(dlg);
+    }
+    var css = getComputedStyle(document.documentElement), v = function (n) { return css.getPropertyValue(n).trim(); };
+    var up = v('--up'), down = v('--down'), o = { 'paneProperties.backgroundType': 'solid', 'paneProperties.background': v('--paper') };
+    ['', 'border', 'wick'].forEach(function (p) {
+      o['mainSeriesProperties.candleStyle.' + (p ? p + 'Up' : 'up') + 'Color'] = up;
+      o['mainSeriesProperties.candleStyle.' + (p ? p + 'Down' : 'down') + 'Color'] = down;
+    });
+    var head = el('header', 'qd-head'), ttl = el('h2', null, sym), x = el('button', 'qd-close', '關閉');
+    ttl.insertBefore(logo(sym), ttl.firstChild);
+    x.type = 'button';
+    x.addEventListener('click', function () { dlg.close(); });
+    head.appendChild(ttl);
+    head.appendChild(x);
+    var f = document.createElement('iframe');
+    f.title = sym + ' 走勢圖（TradingView）';
+    f.src = 'https://s.tradingview.com/widgetembed/?' + new URLSearchParams({
+      symbol: sym, interval: 'D', theme: 'dark', style: '1', locale: 'zh_TW', timezone: 'Asia/Taipei', hidesidetoolbar: '1', withdateranges: '1',
+      saveimage: '0', symboledit: '0', overrides: JSON.stringify(o), studies_overrides: JSON.stringify({ 'volume.volume.color.0': down, 'volume.volume.color.1': up })
+    });
+    var foot = el('p', 'qd-links', '其他平台');
+    [['富途牛牛', 'https://www.futunn.com/stock/' + sym.replace('.', '-') + '-US'], ['Yahoo 股市', 'https://tw.stock.yahoo.com/quote/' + sym],
+      ['TradingView', 'https://www.tradingview.com/symbols/' + sym + '/']].forEach(function (l) {
+      var a = el('a', null, l[0]);
+      a.href = l[1];
+      a.target = '_blank';
+      a.rel = 'noopener';
+      foot.appendChild(a);
+    });
+    dlg.textContent = '';
+    dlg.setAttribute('aria-label', sym + ' 走勢圖');
+    dlg.appendChild(head);
+    dlg.appendChild(f);
+    dlg.appendChild(foot);
+    document.documentElement.classList.add('locked');
+    dlg.showModal();
+  }
+
   // 表格裡每一檔股票前面放 icon
   var STOCK_COL = /^(代號|公司|標的|核心個股|ETF$|台股／高股息|項目|事件|最強|最弱|最佳|最差|週[漲跌]幅前)/;
   var SYMS = /^(\s*)((?:[A-Z][A-Z0-9.]{0,5}|00\d{3}[A-Z]?)(?:\s*[、；／\/]\s*(?:[A-Z][A-Z0-9.]{0,5}|00\d{3}[A-Z]?))*)(?=\s|$|（|\(|；)/;
@@ -146,11 +229,15 @@
         while (n && !n.nodeValue.trim()) n = n.nextSibling;
         if (!n || n.nodeType !== 3) return;
         var tw = n.nodeValue.match(BY_NAME), m = n.nodeValue.match(SYMS), box = el('span', 'tk');
-        if (tw) box.appendChild(logo(NAME_LOGO[tw[1]]));
+        if (tw) {
+          var code = NAME_LOGO[tw[1]], isTw = !/^(SKHY|ANT)$/.test(code) && !/ADR/.test(n.nodeValue);
+          var label = n.nodeValue.trim().match(isTw ? /^\S+(?:\s\d{4})?/ : /^.*?(?=（|\s\(|$)/)[0];
+          box.appendChild(symLink(code, label, isTw));
+          n.nodeValue = n.nodeValue.replace(/^\s+/, '').slice(label.length);
+        }
         else if (m && !m[2].split(/\s*[、；／\/]\s*/).some(function (s) { return NOT_STOCK.test(s); })) {
           m[2].split(/(\s*[、；／\/]\s*)/).forEach(function (s, k) {
-            if (k % 2 === 0) box.appendChild(logo(s));
-            box.appendChild(document.createTextNode(s));
+            box.appendChild(k % 2 === 0 ? symLink(s, s) : document.createTextNode(s));
           });
           n.nodeValue = n.nodeValue.slice(m[0].length);
         } else { none.push(td); return; }
@@ -168,15 +255,13 @@
     var main = el('span', 'wc-main');
     var held = !it.ticker && (/💰|⚖️/.test(it.icon) || /^00\d{3}/.test(it.name)) && (it.name || '').match(SYMS);
     var twn = (it.name || '').match(BY_NAME);
-    if (it.ticker && !NOT_STOCK.test(it.ticker) && it.ticker !== 'SK') main.appendChild(logo(it.ticker));
-    else if (it.ticker === 'SK' || twn) main.appendChild(logo(twn ? NAME_LOGO[twn[1]] : 'SKHY'));
+    if (it.ticker && !NOT_STOCK.test(it.ticker)) { /* icon 在連結裡 */ }
+    else if (twn) main.appendChild(logo(NAME_LOGO[twn[1]]));
     else if (held && !NOT_STOCK.test(held[2])) main.appendChild(logo(held[2]));
     else main.appendChild(glyph(/💰/.test(it.icon) ? 'cash' : /休市|收盤|假期/.test(it.name) ? 'day' : 'macro'));
     if (it.ticker) {
-      var a = el('a', 'wc-sym', it.ticker);
-      a.href = 'https://finance.yahoo.com/quote/' + encodeURIComponent(it.ticker);
-      a.target = '_blank';
-      a.rel = 'noopener';
+      var a = NOT_STOCK.test(it.ticker) ? el('span', 'wc-sym', it.ticker) : symLink(it.ticker === 'SK' ? 'SKHY' : it.ticker, it.ticker);
+      a.classList.add('wc-sym');
       main.appendChild(a);
     }
     var text = (it.tw && !/^(台|臺)/.test(it.name) ? '台灣 ' : '') + (it.name || '') + (it.call ? '會議' : '');
@@ -229,7 +314,9 @@
         if (!items || !items.length) return;
         any = true;
         var box = el('div', 'wc-ses wc-' + s.key);
-        box.appendChild(el('h3', null, s.label));
+        var sh = el('h3', null, s.label);
+        sh.setAttribute('data-icon', s.icon);
+        box.appendChild(sh);
         var ul = el('ul');
         items.forEach(function (it) { ul.appendChild(renderItem(it)); });
         box.appendChild(ul);
@@ -280,8 +367,8 @@
     return (v < 0 ? '-' : (sign && v > 0 ? '+' : '')) + s;
   }
   // 刻度：在資料範圍（上下各留 8%）內取 2–4 個整數刻度，不把軸硬撐到整數邊界
-  function niceTicks(lo, hi) {
-    var raw = (hi - lo) / 3, p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), n = raw / p;
+  function niceTicks(lo, hi, parts) {
+    var raw = (hi - lo) / (parts || 3), p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), n = raw / p;
     var step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
     var out = [];
     for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(Math.round(v / step) * step);
@@ -367,6 +454,21 @@
       dvals.push(vals);
     });
     if (!series.length || dates.length < 2) return null;
+    // 歷史檔才有的數列：先佔位，讀到檔案再補（舊報告也適用）
+    var EXTRA = '台指期全市場未平倉量（口）';
+    if (!series.some(function (s) { return s.name === EXTRA; }) && window.fetch && histUrl()) {
+      series.push({ name: EXTRA, short: '台指期全市場未平倉量', unit: '口', d: 0, bar: false, extra: true });
+      dvals.push(dates.map(function () { return null; }));
+    }
+    // 外資淨空單和全市場未平倉放在一起看
+    var rank = function (s) { return /全市場未平倉/.test(s.name) ? 4 : /淨空單/.test(s.name) ? 3 : /融資/.test(s.name) ? 2 : /買賣超/.test(s.name) ? 1 : 0; };
+    var order = series.map(function (s, i) { return i; }).sort(function (a, b) { return rank(series[a]) - rank(series[b]) || a - b; });
+    series = order.map(function (i) { return series[i]; });
+    dvals = order.map(function (i) { return dvals[i]; });
+    series.forEach(function (s) {
+      s.label = s.name.replace(/^外資台指期淨空單/, '外資台指期未平倉淨空單');
+      s.short = s.short.replace(/^外資台指期淨空單/, '外資未平倉淨空單');
+    });
     var views = { d: { key: 'd', axis: dates, tips: dates, vals: dvals } };
     var view = views.d;
 
@@ -397,7 +499,7 @@
       var box = el('section', 'tr-chart');
       box.tabIndex = 0;
       var head = el('header', 'tr-head');
-      head.appendChild(el('span', 'tr-name', s.name));
+      head.appendChild(el('span', 'tr-name', s.label));
       var lastEl = el('span', 'tr-last');
       head.appendChild(lastEl);
       var deltas = el('div', 'tr-deltas');
@@ -436,14 +538,14 @@
           if (j >= 0 && j < li && vals[j] != null) addDelta(w[1], vals[li] - vals[j]);
         }
       });
-      c.svg.setAttribute('aria-label', s.name + '：' + view.axis[0] + ' 到 ' + view.axis[n - 1] +
+      c.svg.setAttribute('aria-label', s.label + '：' + view.axis[0] + ' 到 ' + view.axis[n - 1] +
         '，最新 ' + c.lastEl.textContent);
     }
 
     function draw(c) {
       var s = c.s, svg = c.svg, vals = view.vals[c.k], n = vals.length, axis = view.axis;
       var W = Math.max(200, Math.floor(svg.getBoundingClientRect().width || c.box.clientWidth - 24));
-      var top = 8, plotH = 92, H = top + plotH + 20, axisY = top + plotH;
+      var top = 8, H = Math.round(parseFloat(getComputedStyle(svg).height)) || 120, plotH = H - top - 20, axisY = top + plotH;
       while (svg.firstChild) svg.removeChild(svg.firstChild);
       svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
       svg.setAttribute('height', H);
@@ -453,7 +555,7 @@
       if (s.bar) { min = Math.min(0, min); max = Math.max(0, max); }
       var pad = (max - min) * 0.08 || Math.abs(max) * 0.05 || 1;
       var lo = s.bar && min === 0 ? 0 : min - pad, hi = s.bar && max === 0 ? 0 : max + pad;
-      var nt = niceTicks(lo, hi), ticks = nt.ticks;
+      var nt = niceTicks(lo, hi, plotH > 130 ? 4.5 : 3), ticks = nt.ticks;
       var wan = Math.max(Math.abs(lo), Math.abs(hi)) >= 100000;
       if (!ticks.length) ticks = [Math.round((lo + hi) / 2)];
       var labels = ticks.map(function (t) {
@@ -469,8 +571,10 @@
         sv('line', { x1: 0, x2: f1(plotW), y1: yy, y2: yy, 'class': t === 0 ? 'tr-grid zero' : 'tr-grid' }, svg);
         sv('text', { x: W - 1, y: yy + 3.5, 'text-anchor': 'end', 'class': 'tr-tick' }, svg).textContent = labels[k];
       });
-      [0, Math.floor((n - 1) / 2), n - 1].forEach(function (i, k) {
-        sv('text', { x: f1(k === 0 ? 0 : k === 2 ? plotW : x(i)), y: H - 4, 'text-anchor': k === 0 ? 'start' : k === 2 ? 'end' : 'middle', 'class': 'tr-tick' }, svg).textContent = axis[i];
+      var last = Math.min(n - 1, Math.max(2, Math.min(7, Math.floor(plotW / 120)))), marks = [];
+      for (var q = 0; q <= last; q++) marks.push(Math.round(q * (n - 1) / last));
+      marks.forEach(function (i, k) {
+        sv('text', { x: f1(k === 0 ? 0 : k === last ? plotW : x(i)), y: H - 4, 'text-anchor': k === 0 ? 'start' : k === last ? 'end' : 'middle', 'class': 'tr-tick' }, svg).textContent = axis[i];
       });
 
       c.bars = [];
@@ -567,6 +671,34 @@
     table.parentNode.replaceChild(fig, table);
     det.appendChild(table);
     fig.appendChild(det);
+    var note = null;
+    if (series.some(function (s) { return s.extra; })) {
+      note = el('p', 'trend-note', '未平倉淨空單：外資大台的空單減多單，數字越大代表越偏空。全市場未平倉量：所有人持有的大台未平倉口數，只看規模，不分多空。');
+      fig.insertBefore(note, det);
+    }
+    function dropExtra() {
+      for (var i = series.length - 1; i >= 0; i--) {
+        if (!series[i].extra) continue;
+        charts[i].box.remove();
+        series.splice(i, 1); charts.splice(i, 1); views.d.vals.splice(i, 1);
+      }
+      charts.forEach(function (c, i) { c.k = i; });
+      if (note) note.remove();
+    }
+    // 把歷史檔的數列補進日線圖和數據表
+    function fillExtra(rows, names) {
+      var k = series.findIndex(function (s) { return s.extra; });
+      if (k < 0) return;
+      var col = names.indexOf(series[k].name), byDay = {};
+      if (col > 0) rows.slice(-400).forEach(function (r) { byDay[r[0].slice(5).replace('-', '/')] = r[col]; });
+      var vals = dates.map(function (d) { return byDay[d] == null ? null : byDay[d]; });
+      if (vals.filter(function (v) { return v != null; }).length < 2) { dropExtra(); return; }
+      views.d.vals[k] = vals;
+      var th = el('th', 'num', series[k].name);
+      th.scope = 'col';
+      table.querySelector('thead tr').appendChild(th);
+      trs.forEach(function (tr, i) { tr.appendChild(el('td', 'num short', vals[i] == null ? '—' : fmtN(vals[i], 0))); });
+    }
 
     function render() {
       hide();
@@ -599,13 +731,14 @@
           return [cs[0]].concat(cs.slice(1).map(function (v) { return v === '' ? null : parseFloat(v); }));
         }).filter(function (r) { return /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && (!cut || r[0] <= cut); });
         if (rows.length < 20) throw new Error('too short');
+        fillExtra(rows, names);
         views.w = aggregate(rows, names, series, 'w');
         views.m = aggregate(rows, names, series, 'm');
         btns.w.disabled = btns.m.disabled = false;
         var saved = null;
         try { saved = localStorage.getItem('trendView'); } catch (e) { /* 無痕模式 */ }
-        if (saved === 'w' || saved === 'm') setView(saved, false);
-      }).catch(function () { btns.w.hidden = btns.m.hidden = true; });
+        if (saved === 'w' || saved === 'm') setView(saved, false); else render();
+      }).catch(function () { btns.w.hidden = btns.m.hidden = true; dropExtra(); render(); });
     } else {
       btns.w.hidden = btns.m.hidden = true;
     }
@@ -743,7 +876,7 @@
 
   // ── 版面：每個「##」包成一個區塊，電腦版排成兩欄、手機版維持單欄 ──────────
   plainText(body);
-  stockTables.forEach(function (x) { addLogos(x[0], x[1]); });
+  stockTables.forEach(function (x) { addLogos(x[0], x[1]); addTags(x[0], x[1]); });
   if (!body.classList.contains('report-body')) { ready(); return; }
   var WIDE = window.matchMedia('(min-width: 1100px)');
   var secs = [];
@@ -767,7 +900,7 @@
         return +w.getAttribute('data-cols') >= 6 && !w.classList.contains('compact') && !w.closest('details');
       });
       if (/市場總覽/.test(title)) s.classList.add('market');
-      if (many || s.querySelector('.highlights, .wcal') || /市場總覽/.test(title)) s.classList.add('full');
+      if (many || s.querySelector('.highlights, .wcal, .trend') || /市場總覽/.test(title)) s.classList.add('full');
     });
   }
 
@@ -796,14 +929,19 @@
   }
 
   function layout() {
-    var moved = null;
+    var moved = null, pulled = [];
     secs.forEach(function (s) { body.appendChild(s); });
     body.querySelectorAll('.band').forEach(function (b) { b.remove(); });
     body.classList.toggle('wide', WIDE.matches);
     if (!WIDE.matches) return;
     for (var i = 0; i < secs.length;) {
       var run = [];
-      while (i < secs.length && !secs[i].classList.contains('full')) { if (secs[i] !== moved) run.push(secs[i]); i++; }
+      while (i < secs.length && !secs[i].classList.contains('full')) { if (secs[i] !== moved && pulled.indexOf(secs[i]) < 0) run.push(secs[i]); i++; }
+      // 只剩一個半寬區塊時，把後面的半寬區塊提前來配對（例如 台股＋高股息 ETF）
+      if (run.length === 1) {
+        var mate = secs.slice(i).filter(function (s) { return !s.classList.contains('full') && s !== moved && pulled.indexOf(s) < 0; })[0];
+        if (mate) { pulled.push(mate); run.push(mate); }
+      }
       if (run.length > 1) {
         var band = el('div', 'band'), cols = [el('div', 'col'), el('div', 'col')];
         band.appendChild(cols[0]);
