@@ -177,7 +177,7 @@
       document.body.appendChild(dlg);
     }
     var css = getComputedStyle(document.documentElement), v = function (n) { return css.getPropertyValue(n).trim(); };
-    var up = v('--up'), down = v('--down'), o = { 'paneProperties.backgroundType': 'solid', 'paneProperties.background': v('--paper') };
+    var up = v('--c-up'), down = v('--c-down'), o = { 'paneProperties.backgroundType': 'solid', 'paneProperties.background': v('--paper') };
     ['', 'border', 'wick'].forEach(function (p) {
       o['mainSeriesProperties.candleStyle.' + (p ? p + 'Up' : 'up') + 'Color'] = up;
       o['mainSeriesProperties.candleStyle.' + (p ? p + 'Down' : 'down') + 'Color'] = down;
@@ -962,41 +962,73 @@
   }
 
   // 區塊快速跳轉列
+  var syncToc = function () {};
   function buildToc() {
     var links = secs.filter(function (s) { return !s.classList.contains('src'); });
     if (links.length < 4) return;
     var nav = el('nav', 'toc'), row = el('div', 'toc-row');
     nav.setAttribute('aria-label', '本篇區塊');
-    links.forEach(function (s) {
+    var items = links.map(function (s) {
       var a = el('a', null, s.querySelector('h2').textContent.replace(/（.*$/, '').trim());
       a.href = '#' + s.id;
-      row.appendChild(a);
+      return { sec: s, a: a };
     });
     nav.appendChild(row);
     body.parentNode.insertBefore(nav, body);
-    var busy = false;
+
+    // 目前位置：閱讀線落在哪個區塊。兩欄並排時，一個是主要（on）、另一個淡淡標示（near）
+    var busy = false, picked = null;
     function spy() {
       busy = false;
-      if (WIDE.matches) { row.querySelectorAll('.on').forEach(function (a) { a.classList.remove('on'); }); return; }
-      var k = 0;
-      links.forEach(function (s, i) { if (s.getBoundingClientRect().top < 140) k = i; });
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) k = links.length - 1;
-      Array.prototype.forEach.call(row.children, function (a, i) {
-        if (a.classList.contains('on') === (i === k)) return;
-        a.classList.toggle('on', i === k);
-        if (i === k) row.scrollLeft = a.offsetLeft - (row.clientWidth - a.offsetWidth) / 2;
+      var line = 120, hits = items.filter(function (x) { var r = x.sec.getBoundingClientRect(); return r.top <= line && r.bottom > line; });
+      if (!hits.length) {
+        var above = items.filter(function (x) { return x.sec.getBoundingClientRect().top <= line; });
+        hits = [above.length ? above[above.length - 1] : items[0]];
+      }
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) hits = [items[items.length - 1]];
+      var main = picked || hits[0];
+      items.forEach(function (x) {
+        var on = x === main, was = x.a.classList.contains('on');
+        x.a.classList.toggle('near', !on && !picked && hits.indexOf(x) >= 0);
+        if (on === was) return;
+        x.a.classList.toggle('on', on);
+        if (!on) { x.a.removeAttribute('aria-current'); return; }
+        x.a.setAttribute('aria-current', 'location');
+        row.scrollLeft = x.a.offsetLeft - (row.clientWidth - x.a.offsetWidth) / 2;
+        row.scrollTop = x.a.offsetTop - (row.clientHeight - x.a.offsetHeight) / 2;
       });
     }
+    // 目錄順序跟著畫面走（電腦版兩欄會調整區塊位置）
+    syncToc = function () {
+      items.sort(function (x, y) { return x.sec.compareDocumentPosition(y.sec) & 4 ? -1 : 1; });
+      items.forEach(function (x) { row.appendChild(x.a); });
+      spy();
+    };
+    items.forEach(function (x) { x.a.addEventListener('click', function () { picked = x; spy(); }); });
+    ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(function (ev) {
+      window.addEventListener(ev, function (e) { if (picked && !nav.contains(e.target)) picked = null; }, { passive: true });
+    });
     window.addEventListener('scroll', function () { if (!busy) { busy = true; requestAnimationFrame(spy); } }, { passive: true });
-    spy();
+    window.addEventListener('resize', spy);
+    syncToc();
   }
+
+  // 液態玻璃的反光跟著滑鼠走
+  document.addEventListener('pointermove', function (e) {
+    var g = e.target.closest && e.target.closest('.toc a, .tr-view, .palettes button');
+    if (!g) return;
+    var r = g.getBoundingClientRect();
+    g.style.setProperty('--gx', (e.clientX - r.left) + 'px');
+    g.style.setProperty('--gy', (e.clientY - r.top) + 'px');
+  }, { passive: true });
 
   ready();
   buildSections();
   layout();
   buildToc();
-  if (WIDE.addEventListener) WIDE.addEventListener('change', layout);
-  else WIDE.addListener(layout);
+  var relayout = function () { layout(); syncToc(); };
+  if (WIDE.addEventListener) WIDE.addEventListener('change', relayout);
+  else WIDE.addListener(relayout);
   // 會左右捲動的區塊可用鍵盤操作
   function scrollable() {
     body.querySelectorAll('.wcal, .table-wrap').forEach(function (w) {
