@@ -79,7 +79,7 @@
   // 圖庫沒有或過時的代號改用文字；公司名稱對應圖庫代號；高股息 ETF 用發行投信
   var NO_LOGO = { OKLO: 1, SSPC: 1 };
   var NAME_LOGO = { '台積電': 'TSM', '鴻海': '2317.TW', '聯發科': '2454.TW', '廣達': '2382.TW', '華邦電': '2344.TW', '南亞科': '2408.TW', '緯創': '3231.TW', '台達電': '2308.TW', '聯電': 'UMC', 'SK 海力士': 'SKHY', 'Anthropic': 'ANT' };
-  var ISSUER = { '00929': '復華', '00919': '群益', '00946': '群益', '00962': '台新' };
+  var ISSUER = { '00929': '復', '00919': '群', '00946': '群', '00962': '台' };
   var BY_NAME = new RegExp('^\\s*(' + Object.keys(NAME_LOGO).join('|') + ')');
   function logo(sym) {
     var s = el('span', 'logo');
@@ -229,7 +229,7 @@
         if (!items || !items.length) return;
         any = true;
         var box = el('div', 'wc-ses wc-' + s.key);
-        box.appendChild(el('h4', null, s.label));
+        box.appendChild(el('h3', null, s.label));
         var ul = el('ul');
         items.forEach(function (it) { ul.appendChild(renderItem(it)); });
         box.appendChild(ul);
@@ -289,7 +289,7 @@
   }
   function textW(s) {
     var w = 0;
-    for (var i = 0; i < s.length; i++) w += /[㐀-鿿]/.test(s.charAt(i)) ? 10.5 : 6.4;
+    for (var i = 0; i < s.length; i++) w += /[㐀-鿿]/.test(s.charAt(i)) ? 12 : 7.3;
     return w;
   }
   function barPath(x, yTop, w, h, r, up) {
@@ -782,14 +782,28 @@
   }
 
   // 相鄰的半寬區塊組成一排兩欄，每次放進目前較短的那一欄
+  // 兩欄高度差很多時，把「今日觀察」提前補進較短的那欄；放不下就還原
+  function fillGap(cols, rest) {
+    var a = cols[0].offsetHeight, b = cols[1].offsetHeight, short = a < b ? cols[0] : cols[1];
+    if (Math.abs(a - b) < 120) return null;
+    var s = rest.filter(function (x) { return /^今日觀察/.test(x.querySelector('h2').textContent.trim()); })[0];
+    if (!s || s.classList.contains('full')) return null;
+    var next = s.nextSibling;
+    short.appendChild(s);
+    if (short.offsetHeight <= Math.max(a, b) + 24) return s;
+    body.insertBefore(s, next);
+    return null;
+  }
+
   function layout() {
+    var moved = null;
     secs.forEach(function (s) { body.appendChild(s); });
     body.querySelectorAll('.band').forEach(function (b) { b.remove(); });
     body.classList.toggle('wide', WIDE.matches);
     if (!WIDE.matches) return;
     for (var i = 0; i < secs.length;) {
       var run = [];
-      while (i < secs.length && !secs[i].classList.contains('full')) run.push(secs[i++]);
+      while (i < secs.length && !secs[i].classList.contains('full')) { if (secs[i] !== moved) run.push(secs[i]); i++; }
       if (run.length > 1) {
         var band = el('div', 'band'), cols = [el('div', 'col'), el('div', 'col')];
         band.appendChild(cols[0]);
@@ -798,6 +812,7 @@
         run.forEach(function (s) {
           cols[cols[1].offsetHeight < cols[0].offsetHeight ? 1 : 0].appendChild(s);
         });
+        moved = moved || fillGap(cols, secs.slice(i));
         band.classList.add('set');
       }
       if (!run.length) i++;
@@ -844,6 +859,15 @@
   buildToc();
   if (WIDE.addEventListener) WIDE.addEventListener('change', layout);
   else WIDE.addListener(layout);
+  // 會左右捲動的區塊可用鍵盤操作
+  function scrollable() {
+    body.querySelectorAll('.wcal, .table-wrap').forEach(function (w) {
+      if (w.scrollWidth > w.clientWidth + 1) { w.tabIndex = 0; w.setAttribute('role', 'group'); w.setAttribute('aria-label', '可左右捲動'); }
+      else { w.removeAttribute('tabindex'); w.removeAttribute('role'); w.removeAttribute('aria-label'); }
+    });
+  }
+  scrollable();
+  window.addEventListener('resize', scrollable);
   // 手機版週曆是左右滑動：先停在今天
   body.querySelectorAll('.wcal').forEach(function (c) {
     var t = c.querySelector('.wc-day.today');

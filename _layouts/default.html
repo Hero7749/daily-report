@@ -14,6 +14,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%231f2124'/><path fill='%23e0b04a' d='M22 52h14v26H22zM43 38h14v40H43zM64 22h14v56H64z'/></svg>">
 </head>
 <body>
+  <a class="skip" href="#main">跳到內容</a>
   <header class="site-header">
     <div class="wrap">
       <a class="brand" href="{{ '/' | relative_url }}"><svg class="mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 11h3v6H3zM8.5 7h3v10h-3zM14 3h3v14h-3z"/></svg>{{ site.title }}</a>
@@ -21,7 +22,7 @@
     </div>
   </header>
 
-  <main class="wrap">
+  <main class="wrap" id="main">
     {{ content }}
   </main>
 
