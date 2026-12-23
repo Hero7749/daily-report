@@ -6,11 +6,18 @@
   <title>{% if page.title %}{{ page.title | remove_first: "📈" | strip }}｜{% endif %}{{ site.title }}</title>
   <meta name="description" content="{{ page.description | default: site.description }}">
   <meta name="theme-color" content="{% if site.palette == 'navy' %}#1a2538{% else %}#1f2124{% endif %}">
-  <script>document.documentElement.className = "prep"; setTimeout(function () { document.documentElement.className = ""; }, 2500);</script>
+  <script>document.documentElement.className = "prep"; try { var v = localStorage.getItem("daily-report-view"); if (/^(graphite|navy|old)$/.test(v)) document.documentElement.dataset.palette = v; } catch (e) {} setTimeout(function () { document.documentElement.className = ""; }, 2500);</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}?v={{ site.time | date: '%s' }}">
+  <link id="css" rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}?v={{ site.time | date: '%s' }}">
+  <script>
+    // 選了「舊版」：改載入改版前的樣式
+    if (document.documentElement.dataset.palette === 'old') {
+      document.getElementById('css').disabled = true;
+      document.write('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&display=swap"><link rel="stylesheet" href="{{ '/assets/old/style.css' | relative_url }}?v={{ site.time | date: '%s' }}">');
+    }
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%231f2124'/><path fill='%23e0b04a' d='M22 52h14v26H22zM43 38h14v40H43zM64 22h14v56H64z'/></svg>">
 </head>
 <body>
@@ -18,9 +25,61 @@
   <header class="site-header">
     <div class="wrap">
       <a class="brand" href="{{ '/' | relative_url }}"><svg class="mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 11h3v6H3zM8.5 7h3v10h-3zM14 3h3v14h-3z"/></svg>{{ site.title }}</a>
-      <nav><a href="{{ '/' | relative_url }}">所有報告</a></nav>
+      <nav><a href="{{ '/' | relative_url }}">所有報告</a>
+        <span class="palettes" role="group" aria-label="切換檢視" hidden>
+          <button type="button" data-set="graphite"><i></i><b>石墨灰</b></button>
+          <button type="button" data-set="navy"><i></i><b>深海藍</b></button>
+          <button type="button" data-set="old"><b>舊版</b></button>
+        </span>
+      </nav>
     </div>
   </header>
+  <script>
+    // 切換檢視：記在這個瀏覽器，下次開啟沿用
+    (function () {
+      var root = document.documentElement, box = document.querySelector('.palettes'), KEY = 'daily-report-view', SPOT = 'daily-report-spot';
+      var bar = { graphite: '#1f2124', navy: '#1a2538', old: '#0f172a' };
+      var plain = function (h) { return h.textContent.replace(/（.*$/, '').replace(/[^\p{L}\p{N}]/gu, ''); };
+      function show(p) {
+        root.dataset.palette = p;
+        document.querySelector('meta[name="theme-color"]').content = bar[p];
+        box.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.set === p); });
+      }
+      function go(p) {
+        if ((p === 'old') === (root.dataset.palette === 'old')) return show(p);
+        // 新舊版的程式不同，要重新載入；先記住正在看的區塊
+        var spot = '';
+        document.querySelectorAll('.report-body h2').forEach(function (h) { if (scrollY > 60 && h.getClientRects().length && h.getBoundingClientRect().top < innerHeight * .4) spot = plain(h); });
+        try { sessionStorage.setItem(SPOT, spot); } catch (err) {}
+        history.scrollRestoration = 'manual';
+        if (location.hash) history.replaceState(null, '', location.pathname);
+        location.reload();
+      }
+      box.hidden = false;
+      show(bar[root.dataset.palette] ? root.dataset.palette : 'graphite');
+      box.addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        try { localStorage.setItem(KEY, b.dataset.set); } catch (err) { if (b.dataset.set === 'old') return; }
+        go(b.dataset.set);
+      });
+      // 按上一頁回來，或在別的分頁切換過，也同步
+      function sync() { try { var p = localStorage.getItem(KEY); if (bar[p]) go(p); } catch (err) {} }
+      window.addEventListener('pageshow', function (e) { if (e.persisted) sync(); });
+      window.addEventListener('storage', function (e) { if (e.key === KEY) sync(); });
+      window.addEventListener('load', function () {
+        var spot = null;
+        try { spot = sessionStorage.getItem(SPOT); sessionStorage.removeItem(SPOT); } catch (err) {}
+        if (spot === null) return;
+        setTimeout(function () {
+          document.querySelectorAll('.report-body h2').forEach(function (h) {
+            if (spot && plain(h) === spot) window.scrollTo({ top: h.getBoundingClientRect().top + scrollY - (root.dataset.palette === 'old' ? 112 : 70), behavior: 'instant' });
+          });
+          history.scrollRestoration = 'auto';
+        }, 350);
+      });
+    })();
+  </script>
 
   <main class="wrap" id="main">
     {{ content }}
@@ -33,6 +92,13 @@
     </div>
   </footer>
 
-  <script src="{{ '/assets/app.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
+  <script>
+    (function () {
+      var s = document.createElement('script');
+      s.src = document.documentElement.dataset.palette === 'old' ? "{{ '/assets/old/app.js' | relative_url }}" : "{{ '/assets/app.js' | relative_url }}";
+      s.src += "?v={{ site.time | date: '%s' }}";
+      document.body.appendChild(s);
+    })();
+  </script>
 </body>
 </html>

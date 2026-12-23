@@ -4,7 +4,7 @@ layout: default
 {% assign kind = page.kind | default: "日報" %}
 <article class="report">
   {% assign parts = page.title | remove_first: "📈" | strip | split: "｜" %}
-  <header class="report-head">
+  <header class="report-head" data-title="{{ page.title | remove_first: "📈" | strip | escape }}" data-date="{{ page.date | date: "%Y-%m-%d" }}" data-kind="{{ kind }}">
     <h1>{{ parts[0] }}</h1>
     <p class="report-meta">
       <time datetime="{{ page.date | date_to_xmlschema }}">{% if parts[1] %}{{ parts[1] }}{% else %}{{ page.date | date: "%Y-%m-%d" }}{% endif %}</time>
