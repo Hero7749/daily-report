@@ -752,7 +752,7 @@
   // 手機版週曆是左右滑動：先停在今天
   body.querySelectorAll('.wcal').forEach(function (c) {
     var t = c.querySelector('.wc-day.today');
-    if (t && c.scrollWidth > c.clientWidth) c.scrollLeft = t.offsetLeft - c.offsetLeft;
+    if (t && c.scrollWidth > c.clientWidth) c.scrollLeft = t.offsetLeft - c.offsetLeft - 18; // 18：左側留白
   });
   if (/^#s\d+$/.test(location.hash)) {
     var target = document.querySelector(location.hash);
